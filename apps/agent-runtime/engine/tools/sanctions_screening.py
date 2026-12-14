@@ -54,10 +54,15 @@ _SOURCES = {
         "human_url": "https://www.un.org/securitycouncil/sanctions/information",
     },
     "UK_HMT": {
-        "url": "https://ofsistorage.blob.core.windows.net/publishlive/2022format/ConList.csv",
+        # OFSI closed its Consolidated List on 28 January 2026; the old
+        # ofsistorage.blob.core.windows.net/publishlive/2022format/ConList.csv URL
+        # answers HTTP 409. This is the same ConList.csv layout rebuilt daily from
+        # the official UK Sanctions List (FCDO, Open Government Licence v3.0),
+        # asset-freeze entries only, as OFSI's list was.
+        "url": "https://github.com/Mattbusel/ofsi-conlist-compat/releases/latest/download/ConList.csv",
         "format": "uk_csv",
-        "authority": "UK HM Treasury OFSI",
-        "human_url": "https://www.gov.uk/government/publications/financial-sanctions-consolidated-list-of-targets",
+        "authority": "UK Sanctions List (FCDO), financial sanctions targets",
+        "human_url": "https://www.gov.uk/government/publications/the-uk-sanctions-list",
     },
     "CA_OSFI": {
         "url": "https://www.international.gc.ca/world-monde/assets/office_docs/international_relations-relations_internationales/sanctions/sema-lmes.csv",
@@ -253,7 +258,10 @@ def _parse_un_xml(content: bytes) -> list[dict[str, Any]]:
 def _parse_uk_csv(content: bytes) -> list[dict[str, Any]]:
     """Parse UK HMT OFSI consolidated list CSV."""
     entries: list[dict[str, Any]] = []
-    text = content.decode("utf-8", errors="ignore")
+    text = content.decode("utf-8-sig", errors="ignore")
+    # ConList.csv starts with a "Last Updated,DD/MM/YYYY" line before the header.
+    if text.startswith("Last Updated,"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
     try:
         reader = csv.DictReader(StringIO(text))
     except Exception:
@@ -283,14 +291,14 @@ def _parse_uk_csv(content: bytes) -> list[dict[str, Any]]:
                 "aliases": [],
                 "type": (
                     "individual"
-                    if (row.get("Individual") or "").strip().lower() == "individual"
+                    if (row.get("Group Type") or "").strip().lower() == "individual"
                     else "entity"
                 ),
                 "programs": [regime] if regime else [],
                 "remarks": (row.get("Other Information") or "").strip()[:300],
             }
         else:
-            if alias_type and alias_type != "primary":
+            if alias_type and not alias_type.startswith("primary"):
                 if full_name and full_name != by_id[gid]["name"]:
                     by_id[gid]["aliases"].append(full_name)
     entries.extend(by_id.values())
